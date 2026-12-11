@@ -7,6 +7,7 @@
 #include <ctime>
 #include "shader.h"
 #include "stb_image_write.h"
+#include <random>
 
 const int WINDOW_WIDTH = 800;
 const int WINDOW_HEIGHT = 600;
@@ -19,6 +20,13 @@ bool zKeyWasPressed = false;
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void processInput(GLFWwindow* window);
 void saveScreenshot(GLFWwindow* window);
+
+int randomInteger(int min, int max){
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<int> dist(min, max);
+    return dist(gen);
+}
 
 int main() {
     if (!glfwInit()) {
@@ -45,17 +53,25 @@ int main() {
         return -1;
     }
 
+    //Draw the QUAD for rendering
     std::vector<glm::vec2> vertices = {
-        glm::vec2( 0.5f,  0.5f), // 0: top right
-        glm::vec2(-0.5f,  0.5f), // 1: top left
-        glm::vec2( 0.5f, -0.5f), // 2: bottom right
-        glm::vec2(-0.5f, -0.5f)  // 3: bottom left
+        glm::vec2( 1.0f,  1.0f), // 0: top right
+        glm::vec2(-1.0f,  1.0f), // 1: top left
+        glm::vec2( 1.0f, -1.0f), // 2: bottom right
+        glm::vec2(-1.0f, -1.0f)  // 3: bottom left
     };
 
     std::vector<unsigned int> indices = {
         0, 1, 3, // first triangle
         0, 3, 2  // second triangle
     };
+
+    std::vector<unsigned int> state;
+    for(int h=0; h<WINDOW_HEIGHT; h++){
+        for(int w=0; w<WINDOW_WIDTH; w++){
+            state.push_back(randomInteger(0,1)); //0 ->AIR STATE
+        }
+    }
 
     unsigned int vao, vbo, ibo;
     glGenVertexArrays(1, &vao);
@@ -75,6 +91,14 @@ int main() {
 
     glBindVertexArray(0);
 
+    //Send the state texture to the GPU
+    unsigned int tex;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, WINDOW_WIDTH, WINDOW_HEIGHT, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, state.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
     Shader shader("src/shader.vs", "src/shader.fs", false);
 
     glEnable(GL_DEPTH_TEST);
@@ -90,6 +114,9 @@ int main() {
 
         //Make render calls
         shader.use();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D,tex);
+        shader.setInt("state",0);
         glBindVertexArray(vao);
         glDrawElements(GL_TRIANGLES,indices.size(),GL_UNSIGNED_INT,(void*)0);
 
