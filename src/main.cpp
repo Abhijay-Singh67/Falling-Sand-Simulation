@@ -29,7 +29,7 @@ bool pKeyWasPressed = false;
 bool wireframe = false;
 bool zKeyWasPressed = false;
 
-float BRUSH_RADIUS = 35.0f*(WINDOW_WIDTH/800);
+float BRUSH_RADIUS = 50.0f*(WINDOW_WIDTH/800);
 int SAND_PARTICLES = 0;
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
@@ -141,6 +141,11 @@ int main() {
 
     //Inintialize the state array
     std::vector<unsigned int> state(WINDOW_WIDTH*WINDOW_HEIGHT,0);
+    for(int h=599; h>499; h--){
+        for(int w=0; w<WINDOW_WIDTH; w++){
+            state[WINDOW_WIDTH*h+w]=1;
+        }
+    }
 
     unsigned int vao, vbo, ibo;
     glGenVertexArrays(1, &vao);
@@ -161,20 +166,34 @@ int main() {
     glBindVertexArray(0);
 
     //Send the state texture to the GPU
-    unsigned int tex;
-    glGenTextures(1, &tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, WINDOW_WIDTH, WINDOW_HEIGHT, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, state.data());
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    GLuint tex[2];
+    glGenTextures(2, tex);
+
+    for (int i = 0; i < 2; i++) {
+        glBindTexture(GL_TEXTURE_2D, tex[i]);
+
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI,
+                    WINDOW_WIDTH, WINDOW_HEIGHT, 0,
+                    GL_RED_INTEGER, GL_UNSIGNED_INT,
+                    state.data());
+
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+
+    //Create the FBO
+    unsigned int fbo;
+    glGenFramebuffers(1, &fbo);
 
     Shader shader("src/shader.vs", "src/shader.fs", false);
+    Shader simulationShader("src/simulation.vs","src/simulation.fs",false);
 
     //HUD Display
     HudRenderer hud;
     hud.init();
 
     float lastFrame = glfwGetTime();
+    int currTex = 0;
     while (!glfwWindowShouldClose(window)) {
         float currentFrame = glfwGetTime();
         float deltaTime = currentFrame - lastFrame;
@@ -186,16 +205,27 @@ int main() {
         glClearColor(0.1f, 0.1f, 0.15f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
-
-        //update the state vector
-        updateState(state,WINDOW_WIDTH,WINDOW_HEIGHT);
         //Make render calls
+        glBindVertexArray(vao);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT);
+        glDisable(GL_BLEND);
+        glDisable(GL_DEPTH_TEST);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex[currTex],0);
+        simulationShader.use();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D,tex[1-currTex]);
+        simulationShader.setInt("prevState",0);
+        simulationShader.setFloat("WINDOW_WIDTH",WINDOW_WIDTH);
+        simulationShader.setFloat("WINDOW_HEIGHT",WINDOW_HEIGHT);
+        glDrawElements(GL_TRIANGLES,indices.size(),GL_UNSIGNED_INT,(void*)0);
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
         shader.use();
         shader.setInt("state",0);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D,tex);
-        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,WINDOW_WIDTH,WINDOW_HEIGHT,GL_RED_INTEGER,GL_UNSIGNED_INT,state.data());
-        glBindVertexArray(vao);
+        glBindTexture(GL_TEXTURE_2D,tex[currTex]);
         glDrawElements(GL_TRIANGLES,indices.size(),GL_UNSIGNED_INT,(void*)0);
 
         glDisable(GL_DEPTH_TEST);
@@ -207,13 +237,14 @@ int main() {
         hud.drawText(sand.str(), 10, 30, 2.0f, glm::vec4(1.0f), WINDOW_WIDTH, WINDOW_HEIGHT);
         if (takeScreenshot) saveScreenshot(window);
         takeScreenshot = false;
+        currTex = 1 - currTex;
         glfwSwapBuffers(window);
     }
 
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ibo);
-    glDeleteTextures(1, &tex);
+    glDeleteTextures(2, tex);
     hud.cleanup();
     glfwTerminate();
     return 0;
