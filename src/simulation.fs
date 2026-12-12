@@ -1,6 +1,7 @@
 #version 330 core
 
 uniform usampler2D prevState;
+uniform usampler2D stateMask;
 uniform float WINDOW_WIDTH;
 uniform float WINDOW_HEIGHT;
 
@@ -62,4 +63,7 @@ void main() {
             }
         }
     }
+
+    if(texelFetch(stateMask,pos,0).r==1u) nextState = 1u;
+    if(texelFetch(stateMask,pos,0).r==2u) nextState = 0u;
 }

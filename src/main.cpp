@@ -30,10 +30,9 @@ bool wireframe = false;
 bool zKeyWasPressed = false;
 
 float BRUSH_RADIUS = 50.0f*(WINDOW_WIDTH/800);
-int SAND_PARTICLES = 0;
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
-void processInput(GLFWwindow* window, std::vector<unsigned int>& state);
+void processInput(GLFWwindow* window, std::vector<unsigned int>& mask);
 void saveScreenshot(GLFWwindow* window);
 
 int randomInteger(int min, int max){
@@ -72,7 +71,7 @@ void updateState(std::vector<unsigned int>& state, int width, int height){
     state = state_copy;
 }
 
-void spawnSand(double x, double y, std::vector<unsigned int>& state){
+void spawnSand(double x, double y, std::vector<unsigned int>& mask){
     int i = (int)x, j = (int)y;
     int rad = (int)std::ceil(BRUSH_RADIUS);
     int minx = std::max(i-rad,0), maxx = std::min(i+rad,WINDOW_WIDTH-1);
@@ -80,14 +79,13 @@ void spawnSand(double x, double y, std::vector<unsigned int>& state){
     for(int k=miny; k<=maxy; k++){
         for(int t=minx; t<=maxx; t++){
             if((t-i)*(t-i)+(k-j)*(k-j) <=BRUSH_RADIUS*BRUSH_RADIUS){
-                state[WINDOW_WIDTH*(WINDOW_HEIGHT-k)+t] = 1;
-                SAND_PARTICLES++;
+                mask[WINDOW_WIDTH*(WINDOW_HEIGHT-k)+t] = 1;
             }
         }
     }
 }
 
-void deleteSand(double x, double y, std::vector<unsigned int>& state){
+void deleteSand(double x, double y, std::vector<unsigned int>& mask){
     int i = (int)x, j = (int)y;
     int rad = (int)std::ceil(BRUSH_RADIUS);
     int minx = std::max(i-rad,0), maxx = std::min(i+rad,WINDOW_WIDTH-1);
@@ -95,8 +93,7 @@ void deleteSand(double x, double y, std::vector<unsigned int>& state){
     for(int k=miny; k<=maxy; k++){
         for(int t=minx; t<=maxx; t++){
             if((t-i)*(t-i)+(k-j)*(k-j) <=BRUSH_RADIUS*BRUSH_RADIUS){
-                state[WINDOW_WIDTH*(WINDOW_HEIGHT-k)+t] = 0;
-                SAND_PARTICLES = std::max(SAND_PARTICLES-1,0);
+                mask[WINDOW_WIDTH*(WINDOW_HEIGHT-k)+t] = 2;
             }
         }
     }
@@ -141,11 +138,13 @@ int main() {
 
     //Inintialize the state array
     std::vector<unsigned int> state(WINDOW_WIDTH*WINDOW_HEIGHT,0);
-    for(int h=599; h>499; h--){
-        for(int w=0; w<WINDOW_WIDTH; w++){
-            state[WINDOW_WIDTH*h+w]=1;
-        }
-    }
+    //Initialize the mask array
+    std::vector<unsigned int> mask(WINDOW_HEIGHT*WINDOW_WIDTH,0);
+    // for(int h=599; h>499; h--){
+    //     for(int w=0; w<WINDOW_WIDTH; w++){
+    //         state[WINDOW_WIDTH*h+w]=1;
+    //     }
+    // }
 
     unsigned int vao, vbo, ibo;
     glGenVertexArrays(1, &vao);
@@ -166,7 +165,7 @@ int main() {
     glBindVertexArray(0);
 
     //Send the state texture to the GPU
-    GLuint tex[2];
+    unsigned int tex[2];
     glGenTextures(2, tex);
 
     for (int i = 0; i < 2; i++) {
@@ -180,6 +179,15 @@ int main() {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
+
+    //mask texture
+    unsigned int msk;
+    glGenTextures(1, &msk);
+    glBindTexture(GL_TEXTURE_2D, msk);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, WINDOW_WIDTH, WINDOW_HEIGHT, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, mask.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
 
     //Create the FBO
     unsigned int fbo;
@@ -200,7 +208,7 @@ int main() {
         lastFrame = currentFrame;
 
         glfwPollEvents();
-        processInput(window, state);
+        processInput(window, mask);
 
         glClearColor(0.1f, 0.1f, 0.15f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -217,7 +225,12 @@ int main() {
         simulationShader.use();
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D,tex[1-currTex]);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D,msk);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, GL_RED_INTEGER, GL_UNSIGNED_INT, mask.data());
+        std::fill(mask.begin(),mask.end(),0);
         simulationShader.setInt("prevState",0);
+        simulationShader.setInt("stateMask",1);
         simulationShader.setFloat("WINDOW_WIDTH",WINDOW_WIDTH);
         simulationShader.setFloat("WINDOW_HEIGHT",WINDOW_HEIGHT);
         glDrawElements(GL_TRIANGLES,indices.size(),GL_UNSIGNED_INT,(void*)0);
@@ -232,9 +245,6 @@ int main() {
         std::ostringstream fps;
         fps << "FPS: " << std::fixed << std::setprecision(1)<< 1.0 / deltaTime;
         hud.drawText(fps.str(), 10, 10, 2.0f,glm::vec4(1.0f), WINDOW_WIDTH, WINDOW_HEIGHT);
-        std::ostringstream sand;
-        sand << "SAND PARTICLES: " << SAND_PARTICLES;
-        hud.drawText(sand.str(), 10, 30, 2.0f, glm::vec4(1.0f), WINDOW_WIDTH, WINDOW_HEIGHT);
         if (takeScreenshot) saveScreenshot(window);
         takeScreenshot = false;
         currTex = 1 - currTex;
@@ -254,18 +264,18 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
     glViewport(0, 0, width, height);
 }
 
-void processInput(GLFWwindow* window, std::vector<unsigned int>& state) {
+void processInput(GLFWwindow* window, std::vector<unsigned int>& mask) {
 
     if(glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS){
         double x, y;
         glfwGetCursorPos(window,&x,&y);
-        spawnSand(x,y,state);
+        spawnSand(x,y,mask);
     }
 
     if(glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS){
         double x, y;
         glfwGetCursorPos(window,&x,&y);
-        deleteSand(x,y,state);
+        deleteSand(x,y,mask);
     }
 
     bool zKeyIsPressed = (glfwGetKey(window, GLFW_KEY_Z) == GLFW_PRESS);
