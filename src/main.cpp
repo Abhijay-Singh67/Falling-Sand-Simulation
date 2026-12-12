@@ -171,7 +171,7 @@ int main() {
     for (int i = 0; i < 2; i++) {
         glBindTexture(GL_TEXTURE_2D, tex[i]);
 
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI,
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI,
                     WINDOW_WIDTH, WINDOW_HEIGHT, 0,
                     GL_RED_INTEGER, GL_UNSIGNED_INT,
                     state.data());
@@ -184,7 +184,7 @@ int main() {
     unsigned int msk;
     glGenTextures(1, &msk);
     glBindTexture(GL_TEXTURE_2D, msk);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, WINDOW_WIDTH, WINDOW_HEIGHT, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, mask.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, WINDOW_WIDTH, WINDOW_HEIGHT, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, mask.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
@@ -203,6 +203,7 @@ int main() {
     float lastFrame = glfwGetTime();
     int currTex = 0;
     int currentSandColor = 0;
+    double resetTime=glfwGetTime();
     while (!glfwWindowShouldClose(window)) {
         float currentFrame = glfwGetTime();
         float deltaTime = currentFrame - lastFrame;
@@ -234,7 +235,7 @@ int main() {
         simulationShader.setInt("stateMask",1);
         simulationShader.setFloat("WINDOW_WIDTH",WINDOW_WIDTH);
         simulationShader.setFloat("WINDOW_HEIGHT",WINDOW_HEIGHT);
-        if(randomInteger(0,100)>50) currentSandColor = 1 - currentSandColor;
+        if(glfwGetTime()-resetTime>1){currentSandColor = 1 - currentSandColor;resetTime=glfwGetTime();}
         simulationShader.setInt("sandColor",currentSandColor);
         glDrawElements(GL_TRIANGLES,indices.size(),GL_UNSIGNED_INT,(void*)0);
         glBindFramebuffer(GL_FRAMEBUFFER,0);
