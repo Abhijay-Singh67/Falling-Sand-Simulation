@@ -12,15 +12,24 @@
 #include <sstream>
 #include <iomanip>
 
-const int WINDOW_WIDTH = 800;
-const int WINDOW_HEIGHT = 600;
+enum QualityPreset{
+    SD,
+    HD,
+    UHD
+};
+std::vector<std::pair<int,int>> Resolution = {{600,800},{720,1280},{1080,1920}};
+
+QualityPreset preset = QualityPreset::HD;
+
+int WINDOW_HEIGHT = Resolution[preset].first;
+int WINDOW_WIDTH = Resolution[preset].second;
 
 bool takeScreenshot = false;
 bool pKeyWasPressed = false;
 bool wireframe = false;
 bool zKeyWasPressed = false;
 
-float BRUSH_RADIUS = 25.0f;
+float BRUSH_RADIUS = 35.0f*(WINDOW_WIDTH/800);
 int SAND_PARTICLES = 0;
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
