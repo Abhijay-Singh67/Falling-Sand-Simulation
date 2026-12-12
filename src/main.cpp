@@ -20,8 +20,11 @@ bool pKeyWasPressed = false;
 bool wireframe = false;
 bool zKeyWasPressed = false;
 
+float BRUSH_RADIUS = 25.0f;
+int SAND_PARTICLES = 0;
+
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
-void processInput(GLFWwindow* window);
+void processInput(GLFWwindow* window, std::vector<unsigned int>& state);
 void saveScreenshot(GLFWwindow* window);
 
 int randomInteger(int min, int max){
@@ -58,6 +61,21 @@ void updateState(std::vector<unsigned int>& state, int width, int height){
         }
     }
     state = state_copy;
+}
+
+void spawnSand(double x, double y, std::vector<unsigned int>& state){
+    int i = (int)x, j = (int)y;
+    int rad = (int)std::ceil(BRUSH_RADIUS);
+    int minx = std::max(i-rad,0), maxx = std::min(i+rad,WINDOW_WIDTH-1);
+    int miny = std::max(j-rad,0), maxy = std::min(j+rad,WINDOW_HEIGHT-1);
+    for(int k=miny; k<=maxy; k++){
+        for(int t=minx; t<=maxx; t++){
+            if((t-i)*(t-i)+(k-j)*(k-j) <=BRUSH_RADIUS*BRUSH_RADIUS){
+                state[WINDOW_WIDTH*(WINDOW_HEIGHT-k)+t] = 1;
+                SAND_PARTICLES++;
+            }
+        }
+    }
 }
 
 int main() {
@@ -99,11 +117,6 @@ int main() {
 
     //Inintialize the state array
     std::vector<unsigned int> state(WINDOW_WIDTH*WINDOW_HEIGHT,0);
-    for(int i=300;i<500; i++){
-        for(int j=599; j>489; j--){
-            state[WINDOW_WIDTH*j+i]=1;
-        }
-    }
 
     unsigned int vao, vbo, ibo;
     glGenVertexArrays(1, &vao);
@@ -144,7 +157,7 @@ int main() {
         lastFrame = currentFrame;
 
         glfwPollEvents();
-        processInput(window);
+        processInput(window, state);
 
         glClearColor(0.1f, 0.1f, 0.15f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -165,7 +178,9 @@ int main() {
         std::ostringstream fps;
         fps << "FPS: " << std::fixed << std::setprecision(1)<< 1.0 / deltaTime;
         hud.drawText(fps.str(), 10, 10, 2.0f,glm::vec4(1.0f), WINDOW_WIDTH, WINDOW_HEIGHT);
-
+        std::ostringstream sand;
+        sand << "SAND PARTICLES: " << SAND_PARTICLES;
+        hud.drawText(sand.str(), 10, 30, 2.0f, glm::vec4(1.0f), WINDOW_WIDTH, WINDOW_HEIGHT);
         if (takeScreenshot) saveScreenshot(window);
         takeScreenshot = false;
         glfwSwapBuffers(window);
@@ -184,7 +199,14 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
     glViewport(0, 0, width, height);
 }
 
-void processInput(GLFWwindow* window) {
+void processInput(GLFWwindow* window, std::vector<unsigned int>& state) {
+
+    if(glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS){
+        double x, y;
+        glfwGetCursorPos(window,&x,&y);
+        spawnSand(x,y,state);
+    }
+
     bool zKeyIsPressed = (glfwGetKey(window, GLFW_KEY_Z) == GLFW_PRESS);
     if (zKeyIsPressed && !zKeyWasPressed) wireframe = !wireframe;
     zKeyWasPressed = zKeyIsPressed;
