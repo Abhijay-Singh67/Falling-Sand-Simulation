@@ -78,6 +78,21 @@ void spawnSand(double x, double y, std::vector<unsigned int>& state){
     }
 }
 
+void deleteSand(double x, double y, std::vector<unsigned int>& state){
+    int i = (int)x, j = (int)y;
+    int rad = (int)std::ceil(BRUSH_RADIUS);
+    int minx = std::max(i-rad,0), maxx = std::min(i+rad,WINDOW_WIDTH-1);
+    int miny = std::max(j-rad,0), maxy = std::min(j+rad,WINDOW_HEIGHT-1);
+    for(int k=miny; k<=maxy; k++){
+        for(int t=minx; t<=maxx; t++){
+            if((t-i)*(t-i)+(k-j)*(k-j) <=BRUSH_RADIUS*BRUSH_RADIUS){
+                state[WINDOW_WIDTH*(WINDOW_HEIGHT-k)+t] = 0;
+                SAND_PARTICLES = std::max(SAND_PARTICLES-1,0);
+            }
+        }
+    }
+}
+
 int main() {
     if (!glfwInit()) {
         std::cout << "Failed to initialize GLFW" << std::endl;
@@ -205,6 +220,12 @@ void processInput(GLFWwindow* window, std::vector<unsigned int>& state) {
         double x, y;
         glfwGetCursorPos(window,&x,&y);
         spawnSand(x,y,state);
+    }
+
+    if(glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS){
+        double x, y;
+        glfwGetCursorPos(window,&x,&y);
+        deleteSand(x,y,state);
     }
 
     bool zKeyIsPressed = (glfwGetKey(window, GLFW_KEY_Z) == GLFW_PRESS);
