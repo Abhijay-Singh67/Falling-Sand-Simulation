@@ -8,6 +8,9 @@
 #include "shader.h"
 #include "stb_image_write.h"
 #include <random>
+#include "hud.h"
+#include <sstream>
+#include <iomanip>
 
 const int WINDOW_WIDTH = 800;
 const int WINDOW_HEIGHT = 600;
@@ -129,10 +132,16 @@ int main() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
     Shader shader("src/shader.vs", "src/shader.fs", false);
-    shader.use();
-    shader.setInt("state",0);
 
+    //HUD Display
+    HudRenderer hud;
+    hud.init();
+
+    float lastFrame = glfwGetTime();
     while (!glfwWindowShouldClose(window)) {
+        float currentFrame = glfwGetTime();
+        float deltaTime = currentFrame - lastFrame;
+        lastFrame = currentFrame;
 
         glfwPollEvents();
         processInput(window);
@@ -144,12 +153,18 @@ int main() {
         //update the state vector
         updateState(state,WINDOW_WIDTH,WINDOW_HEIGHT);
         //Make render calls
-        
+        shader.use();
+        shader.setInt("state",0);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D,tex);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,WINDOW_WIDTH,WINDOW_HEIGHT,GL_RED_INTEGER,GL_UNSIGNED_INT,state.data());
         glBindVertexArray(vao);
         glDrawElements(GL_TRIANGLES,indices.size(),GL_UNSIGNED_INT,(void*)0);
+
+        glDisable(GL_DEPTH_TEST);
+        std::ostringstream fps;
+        fps << "FPS: " << std::fixed << std::setprecision(1)<< 1.0 / deltaTime;
+        hud.drawText(fps.str(), 10, 10, 2.0f,glm::vec4(1.0f), WINDOW_WIDTH, WINDOW_HEIGHT);
 
         if (takeScreenshot) saveScreenshot(window);
         takeScreenshot = false;
@@ -160,6 +175,7 @@ int main() {
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ibo);
     glDeleteTextures(1, &tex);
+    hud.cleanup();
     glfwTerminate();
     return 0;
 }
