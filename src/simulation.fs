@@ -4,6 +4,7 @@ uniform usampler2D prevState;
 uniform usampler2D stateMask;
 uniform float WINDOW_WIDTH;
 uniform float WINDOW_HEIGHT;
+uniform int sandColor;
 
 layout(location = 0) out uint nextState;
 
@@ -30,9 +31,9 @@ void main() {
     uint state = texelFetch(prevState, pos, 0).r;
 
     // Simulation logic here
-    if(state==1u){//State is sand
+    if(state==1u || state==2u){//State is sand
         if(pos.y==0){ //At the bottom stay there
-            nextState = 1u; 
+            nextState = state; 
         }else if(texelFetch(prevState,ivec2(pos.x,pos.y-1),0).r==0u){ //Air below move in
             nextState = 0u;
         }else{
@@ -43,27 +44,27 @@ void main() {
             }else if(pos.x+dir2>=0 && pos.x+dir2<WINDOW_WIDTH && texelFetch(prevState,ivec2(pos.x+dir2,pos.y-1),0).r==0u){//Air on bottom left move in
                 nextState = 0u;
             }else{
-                nextState = 1u;
+                nextState = state;
             }
         }
     }else{//State is air
         if(pos.y==WINDOW_HEIGHT-1){//Top of the screen stay as air
             nextState = 0u;
-        }else if(texelFetch(prevState,ivec2(pos.x,pos.y+1),0).r==1u){//Sand above, it moves in
-            nextState = 1u;
+        }else if(texelFetch(prevState,ivec2(pos.x,pos.y+1),0).r==1u || texelFetch(prevState,ivec2(pos.x,pos.y+1),0).r==2u){//Sand above, it moves in
+            nextState = texelFetch(prevState, ivec2(pos.x, pos.y+1), 0).r;
         }else{
             int dir1 = random(gl_FragCoord.xy)>0.5?1:-1;
             int dir2 = -dir1;
-            if(pos.x+dir1>=0 && pos.x+dir1<WINDOW_WIDTH && texelFetch(prevState,ivec2(pos.x+dir1,pos.y+1),0).r==1u){//Sand on top right moves in
-                nextState = 1u;
-            }else if(pos.x+dir2>=0 && pos.x+dir2<WINDOW_WIDTH && texelFetch(prevState,ivec2(pos.x+dir2,pos.y+1),0).r==1u){//Sand on top left moves in
-                nextState = 1u;
+            if(pos.x+dir1>=0 && pos.x+dir1<WINDOW_WIDTH && (texelFetch(prevState,ivec2(pos.x+dir1,pos.y+1),0).r==1u || texelFetch(prevState,ivec2(pos.x+dir1,pos.y+1),0).r==2u)){//Sand on top right moves in
+                nextState = texelFetch(prevState, ivec2(pos.x+dir1, pos.y+1), 0).r;
+            }else if(pos.x+dir2>=0 && pos.x+dir2<WINDOW_WIDTH && (texelFetch(prevState,ivec2(pos.x+dir2,pos.y+1),0).r==1u || texelFetch(prevState,ivec2(pos.x+dir2,pos.y+1),0).r==2u)){//Sand on top left moves in
+                nextState = texelFetch(prevState, ivec2(pos.x+dir2, pos.y+1), 0).r;
             }else{
                 nextState = 0u;
             }
         }
     }
 
-    if(texelFetch(stateMask,pos,0).r==1u) nextState = 1u;
+    if(texelFetch(stateMask,pos,0).r==1u) nextState = sandColor==0?1u:2u;
     if(texelFetch(stateMask,pos,0).r==2u) nextState = 0u;
 }

@@ -79,7 +79,7 @@ void spawnSand(double x, double y, std::vector<unsigned int>& mask){
     for(int k=miny; k<=maxy; k++){
         for(int t=minx; t<=maxx; t++){
             if((t-i)*(t-i)+(k-j)*(k-j) <=BRUSH_RADIUS*BRUSH_RADIUS){
-                mask[WINDOW_WIDTH*(WINDOW_HEIGHT-k)+t] = 1;
+                mask[WINDOW_WIDTH*(WINDOW_HEIGHT-1-k)+t] = 1;
             }
         }
     }
@@ -93,7 +93,7 @@ void deleteSand(double x, double y, std::vector<unsigned int>& mask){
     for(int k=miny; k<=maxy; k++){
         for(int t=minx; t<=maxx; t++){
             if((t-i)*(t-i)+(k-j)*(k-j) <=BRUSH_RADIUS*BRUSH_RADIUS){
-                mask[WINDOW_WIDTH*(WINDOW_HEIGHT-k)+t] = 2;
+                mask[WINDOW_WIDTH*(WINDOW_HEIGHT-1-k)+t] = 2;
             }
         }
     }
@@ -202,6 +202,7 @@ int main() {
 
     float lastFrame = glfwGetTime();
     int currTex = 0;
+    int currentSandColor = 0;
     while (!glfwWindowShouldClose(window)) {
         float currentFrame = glfwGetTime();
         float deltaTime = currentFrame - lastFrame;
@@ -233,8 +234,11 @@ int main() {
         simulationShader.setInt("stateMask",1);
         simulationShader.setFloat("WINDOW_WIDTH",WINDOW_WIDTH);
         simulationShader.setFloat("WINDOW_HEIGHT",WINDOW_HEIGHT);
+        if(randomInteger(0,100)>50) currentSandColor = 1 - currentSandColor;
+        simulationShader.setInt("sandColor",currentSandColor);
         glDrawElements(GL_TRIANGLES,indices.size(),GL_UNSIGNED_INT,(void*)0);
         glBindFramebuffer(GL_FRAMEBUFFER,0);
+
         shader.use();
         shader.setInt("state",0);
         glActiveTexture(GL_TEXTURE0);
