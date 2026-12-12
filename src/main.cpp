@@ -28,6 +28,35 @@ int randomInteger(int min, int max){
     return dist(gen);
 }
 
+void updateState(std::vector<unsigned int>& state, int width, int height){
+    std::vector<unsigned int> state_copy(width*height,0);
+    for(int h=0; h<height; h++){
+        for(int w=0; w<width; w++){
+            int curr = width*h+w;
+            if(state[curr]==1){
+                if(curr-width<0){ //Bottom of the texture, stay
+                    state_copy[curr]=1;
+                }else if(state[curr-width]==0){ //Air below move there
+                    state_copy[curr-width]=1;
+                }else{ //Check to the bottom sides
+                    int dir1 = randomInteger(0,1)==0?-1:1;
+                    int dir2 = -dir1;
+                    if((curr%width)+dir1<width && (curr%width)+dir1>=0 && state[curr-width+dir1]==0){ //Move to bottm left/right
+                        state_copy[curr-width+dir1]=1;
+                    }else if((curr%width)+dir2<width && (curr%width)+dir2>=0 && state[curr-width+dir2]==0){ //Move to bottom left/right
+                        state_copy[curr-width+dir2]=1;
+                    }else{
+                        state_copy[curr]=1; //Stay there
+                    }
+                }
+            }else{
+                continue;
+            }
+        }
+    }
+    state = state_copy;
+}
+
 int main() {
     if (!glfwInit()) {
         std::cout << "Failed to initialize GLFW" << std::endl;
@@ -45,7 +74,6 @@ int main() {
     }
     glfwMakeContextCurrent(window);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
         std::cout << "Failed to initialize GLAD" << std::endl;
@@ -66,10 +94,11 @@ int main() {
         0, 3, 2  // second triangle
     };
 
-    std::vector<unsigned int> state;
-    for(int h=0; h<WINDOW_HEIGHT; h++){
-        for(int w=0; w<WINDOW_WIDTH; w++){
-            state.push_back(randomInteger(0,1)); //0 ->AIR STATE
+    //Inintialize the state array
+    std::vector<unsigned int> state(WINDOW_WIDTH*WINDOW_HEIGHT,0);
+    for(int i=300;i<500; i++){
+        for(int j=599; j>489; j--){
+            state[WINDOW_WIDTH*j+i]=1;
         }
     }
 
@@ -100,8 +129,8 @@ int main() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
     Shader shader("src/shader.vs", "src/shader.fs", false);
-
-    glEnable(GL_DEPTH_TEST);
+    shader.use();
+    shader.setInt("state",0);
 
     while (!glfwWindowShouldClose(window)) {
 
@@ -112,11 +141,13 @@ int main() {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
 
+        //update the state vector
+        updateState(state,WINDOW_WIDTH,WINDOW_HEIGHT);
         //Make render calls
-        shader.use();
+        
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D,tex);
-        shader.setInt("state",0);
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,WINDOW_WIDTH,WINDOW_HEIGHT,GL_RED_INTEGER,GL_UNSIGNED_INT,state.data());
         glBindVertexArray(vao);
         glDrawElements(GL_TRIANGLES,indices.size(),GL_UNSIGNED_INT,(void*)0);
 
@@ -128,6 +159,7 @@ int main() {
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ibo);
+    glDeleteTextures(1, &tex);
     glfwTerminate();
     return 0;
 }

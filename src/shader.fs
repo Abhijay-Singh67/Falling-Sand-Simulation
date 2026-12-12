@@ -7,10 +7,10 @@ uniform usampler2D state;
 void main(){
     ivec2 pos = ivec2(gl_FragCoord.xy);
     uint material = texelFetch(state, pos, 0).r;
-    if(material == 0u){
-        FragColor = vec4(1.0f, 1.0f, 1.0f, 1.0f);
-    }else if(material == 1u){
-        FragColor = vec4(1.0f, 0.2706f, 0.0f, 1.0f);
+    if(material == 0u){ //AIR
+        FragColor = vec4(0.0392f, 0.0471f, 0.0510f, 1.0f);
+    }else if(material == 1u){ //SAND
+        FragColor = vec4(1.0f, 0.8706f, 0.1294f, 1.0f);
     }
     
 }
