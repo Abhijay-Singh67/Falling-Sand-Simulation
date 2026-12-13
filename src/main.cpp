@@ -88,11 +88,33 @@ void makeConcrete(double x, double y, std::vector<unsigned int>& mask){
     }
 }
 
+void removeStuff(double x, double y, std::vector<unsigned int>& mask){
+    int i = (int)x, j = (int)y;
+    int rad = (int)std::ceil(BRUSH_RADIUS);
+    int minx = std::max(i-rad,0), maxx = std::min(i+rad,WINDOW_WIDTH-1);
+    int miny = std::max(j-rad,0), maxy = std::min(j+rad,WINDOW_HEIGHT-1);
+    for(int k=miny; k<=maxy; k++){
+        for(int t=minx; t<=maxx; t++){
+            if((t-i)*(t-i)+(k-j)*(k-j) <=BRUSH_RADIUS*BRUSH_RADIUS){
+                mask[WINDOW_WIDTH*(WINDOW_HEIGHT-1-k)+t] = 3;
+            }
+        }
+    }
+}
+
 void setDefaultMask(std::vector<unsigned int>& mask){
-    int xmin = (int)(WINDOW_WIDTH/2)-3, xmax = (int)(WINDOW_WIDTH/2)+3;
+    int xmin = (int)(WINDOW_WIDTH/2)-5, xmax = (int)(WINDOW_WIDTH/2)+5;
     for(int w = xmin; w<=xmax; w++){
         mask[WINDOW_WIDTH*(WINDOW_HEIGHT-1)+w]=1;
     } 
+}
+
+void resetMask(std::vector<unsigned int>& mask){
+    for(int h=0; h<WINDOW_HEIGHT; h++){
+        for(int w=0; w<WINDOW_WIDTH; w++){
+            if(mask[WINDOW_WIDTH*h+w]==3) mask[WINDOW_WIDTH*h+w]=0; 
+        }
+    }
 }
 
 int main() {
@@ -205,6 +227,7 @@ int main() {
     float lastFrame = glfwGetTime();
     int currTex = 0;
     double resetTime=glfwGetTime();
+    unsigned int sandColor = 6u;
     while (!glfwWindowShouldClose(window)) {
         float currentFrame = glfwGetTime();
         float deltaTime = currentFrame - lastFrame;
@@ -227,8 +250,15 @@ int main() {
         computeTex.use();
         glBindImageTexture(0,tex[currTex],0,GL_FALSE,0,GL_WRITE_ONLY,GL_R8UI);
         glBindTexture(GL_TEXTURE_2D,msk);
+        setDefaultMask(mask);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,WINDOW_WIDTH,WINDOW_HEIGHT,GL_RED_INTEGER,GL_UNSIGNED_INT,mask.data());
+        resetMask(mask);
         glBindImageTexture(1,msk,0,GL_FALSE,0,GL_READ_ONLY,GL_R8UI);
+        if(glfwGetTime() - resetTime>1){
+            sandColor = (sandColor+1)%5+3;
+            resetTime = glfwGetTime();
+        }
+        computeTex.setUInt("sandColor",sandColor);
         computeTex.dispatch((WINDOW_WIDTH+15)/16,(WINDOW_HEIGHT+15)/16,1);
         glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT |GL_TEXTURE_FETCH_BARRIER_BIT);
         glBindBuffer(GL_SHADER_STORAGE_BUFFER,ssbo);
@@ -284,6 +314,32 @@ void processInput(GLFWwindow* window, std::vector<unsigned int>& mask) {
         }
         prevX = x;
         prevY = y;
+    }
+
+    if(glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS){
+        double x, y;
+        glfwGetCursorPos(window,&x,&y);
+        if(prevX != -1.0f){
+            double dx = x - prevX;
+            double dy = y - prevY;
+
+            double distance = std::sqrt(dx*dx + dy*dy);
+            int steps = std::max(1,(int)std::ceil(distance/std::max(0.5,BRUSH_RADIUS*0.5)));
+
+            for(int i=0; i<=steps; i++){
+                double t = (double)i/steps;
+                removeStuff(prevX+dx*t,prevY+dy*t,mask);
+            }
+        }else{
+            removeStuff(x,y,mask);   
+        }
+        prevX = x;
+        prevY = y;
+    }
+
+    if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_RELEASE) {
+        prevX = -1.0f;
+        prevY = -1.0f;
     }
 
     bool zKeyIsPressed = (glfwGetKey(window, GLFW_KEY_Z) == GLFW_PRESS);
