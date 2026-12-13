@@ -38,7 +38,7 @@ void main() {
     //Simulation Logic
     uint state = imageLoad(prevState,pos).r;
     uint next;
-    if(state==1u || state==2u){//State is sand
+    if(state==1u){//State is sand
         if(pos.y==0){ //At the bottom stay there
             next = state;
             atomicCompSwap(claim[WINDOW_WIDTH*pos.y+pos.x],0u,state); 

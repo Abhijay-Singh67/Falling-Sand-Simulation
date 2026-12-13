@@ -21,8 +21,8 @@ std::vector<std::pair<int,int>> Resolution = {{600,800},{720,1280},{1080,1920}};
 
 QualityPreset preset = QualityPreset::HD;
 
-int WINDOW_HEIGHT = Resolution[preset].first;
-int WINDOW_WIDTH = Resolution[preset].second;
+int WINDOW_HEIGHT = 900;
+int WINDOW_WIDTH = 640;
 float SAND_COLOR_CHANGE_DURATION = 1.0f; //in seconds
 
 bool takeScreenshot = false;
@@ -30,7 +30,9 @@ bool pKeyWasPressed = false;
 bool wireframe = false;
 bool zKeyWasPressed = false;
 
-float BRUSH_RADIUS = 30.0f*(WINDOW_WIDTH/800);
+float BRUSH_RADIUS = 5.0f;
+
+double prevX = -1.0f, prevY = -1.0f;
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void processInput(GLFWwindow* window, std::vector<unsigned int>& mask);
@@ -72,21 +74,7 @@ void updateState(std::vector<unsigned int>& state, int width, int height){
     state = state_copy;
 }
 
-void spawnSand(double x, double y, std::vector<unsigned int>& mask){
-    int i = (int)x, j = (int)y;
-    int rad = (int)std::ceil(BRUSH_RADIUS);
-    int minx = std::max(i-rad,0), maxx = std::min(i+rad,WINDOW_WIDTH-1);
-    int miny = std::max(j-rad,0), maxy = std::min(j+rad,WINDOW_HEIGHT-1);
-    for(int k=miny; k<=maxy; k++){
-        for(int t=minx; t<=maxx; t++){
-            if((t-i)*(t-i)+(k-j)*(k-j) <=BRUSH_RADIUS*BRUSH_RADIUS){
-                mask[WINDOW_WIDTH*(WINDOW_HEIGHT-1-k)+t] = 1;
-            }
-        }
-    }
-}
-
-void deleteSand(double x, double y, std::vector<unsigned int>& mask){
+void makeConcrete(double x, double y, std::vector<unsigned int>& mask){
     int i = (int)x, j = (int)y;
     int rad = (int)std::ceil(BRUSH_RADIUS);
     int minx = std::max(i-rad,0), maxx = std::min(i+rad,WINDOW_WIDTH-1);
@@ -98,6 +86,13 @@ void deleteSand(double x, double y, std::vector<unsigned int>& mask){
             }
         }
     }
+}
+
+void setDefaultMask(std::vector<unsigned int>& mask){
+    int xmin = (int)(WINDOW_WIDTH/2)-3, xmax = (int)(WINDOW_WIDTH/2)+3;
+    for(int w = xmin; w<=xmax; w++){
+        mask[WINDOW_WIDTH*(WINDOW_HEIGHT-1)+w]=1;
+    } 
 }
 
 int main() {
@@ -141,6 +136,7 @@ int main() {
     std::vector<unsigned int> state(WINDOW_WIDTH*WINDOW_HEIGHT,0);
     //Initialize the mask array
     std::vector<unsigned int> mask(WINDOW_HEIGHT*WINDOW_WIDTH,0);
+    setDefaultMask(mask);
     // for(int h=599; h>499; h--){
     //     for(int w=0; w<WINDOW_WIDTH; w++){
     //         state[WINDOW_WIDTH*h+w]=1;
@@ -208,7 +204,6 @@ int main() {
 
     float lastFrame = glfwGetTime();
     int currTex = 0;
-    int currentSandColor = 0;
     double resetTime=glfwGetTime();
     while (!glfwWindowShouldClose(window)) {
         float currentFrame = glfwGetTime();
@@ -234,9 +229,6 @@ int main() {
         glBindTexture(GL_TEXTURE_2D,msk);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,WINDOW_WIDTH,WINDOW_HEIGHT,GL_RED_INTEGER,GL_UNSIGNED_INT,mask.data());
         glBindImageTexture(1,msk,0,GL_FALSE,0,GL_READ_ONLY,GL_R8UI);
-        std::fill(mask.begin(),mask.end(),0);
-        if(glfwGetTime()-resetTime>SAND_COLOR_CHANGE_DURATION){currentSandColor=1-currentSandColor;resetTime=glfwGetTime();}
-        computeTex.setInt("sandColor",currentSandColor);
         computeTex.dispatch((WINDOW_WIDTH+15)/16,(WINDOW_HEIGHT+15)/16,1);
         glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT |GL_TEXTURE_FETCH_BARRIER_BIT);
         glBindBuffer(GL_SHADER_STORAGE_BUFFER,ssbo);
@@ -276,13 +268,22 @@ void processInput(GLFWwindow* window, std::vector<unsigned int>& mask) {
     if(glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS){
         double x, y;
         glfwGetCursorPos(window,&x,&y);
-        spawnSand(x,y,mask);
-    }
+        if(prevX != -1.0f){
+            double dx = x - prevX;
+            double dy = y - prevY;
 
-    if(glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS){
-        double x, y;
-        glfwGetCursorPos(window,&x,&y);
-        deleteSand(x,y,mask);
+            double distance = std::sqrt(dx*dx + dy*dy);
+            int steps = std::max(1,(int)std::ceil(distance/std::max(0.5,BRUSH_RADIUS*0.5)));
+
+            for(int i=0; i<=steps; i++){
+                double t = (double)i/steps;
+                makeConcrete(prevX+dx*t,prevY+dy*t,mask);
+            }
+        }else{
+            makeConcrete(x,y,mask);   
+        }
+        prevX = x;
+        prevY = y;
     }
 
     bool zKeyIsPressed = (glfwGetKey(window, GLFW_KEY_Z) == GLFW_PRESS);

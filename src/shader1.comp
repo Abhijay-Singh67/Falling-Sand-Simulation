@@ -6,7 +6,6 @@ layout(std430, binding = 0) buffer DataBuffer {
     uint claim[];
 };
 
-uniform int sandColor;
 layout(r8ui, binding = 0) uniform writeonly uimage2D nextState;
 layout(r8ui, binding = 1) uniform readonly uimage2D mask;
 
@@ -21,7 +20,7 @@ void main(){
     int WINDOW_HEIGHT = dimensions.y;
 
     uint next = claim[WINDOW_WIDTH*pos.y+pos.x];
-    if(imageLoad(mask,pos).r==1u) next = sandColor==0?1u:2u;
-    if(imageLoad(mask,pos).r==2u) next = 0u;
+    if(imageLoad(mask,pos).r==1u) next = 1u;
+    if(imageLoad(mask,pos).r==2u) next = 2u;
     imageStore(nextState,pos,uvec4(next,0,0,0));
 }

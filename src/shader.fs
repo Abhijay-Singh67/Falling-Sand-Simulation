@@ -11,8 +11,8 @@ void main(){
         FragColor = vec4(0.0392f, 0.0471f, 0.0510f, 1.0f);
     }else if(material == 1u){ //SAND COLOR 1
         FragColor = vec4(1.0f, 0.8706f, 0.1294f, 1.0f);
-    }else if(material == 2u){ //SAND COLOR 2
-        FragColor = vec4(0.8000f, 0.6500f, 0.0500f, 1.0f);
+    }else if(material == 2u){ //CONCRETE
+        FragColor = vec4(0.82, 0.816, 0.792, 1.0);
     }
     
 }
