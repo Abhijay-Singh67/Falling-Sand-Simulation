@@ -1,4 +1,4 @@
-#version 330 core
+#version 430 core
 
 uniform usampler2D prevState;
 uniform usampler2D stateMask;

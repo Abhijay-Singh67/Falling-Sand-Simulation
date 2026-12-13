@@ -1,0 +1,80 @@
+#version 430 core
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) buffer DataBuffer {
+    uint claim[];
+};
+
+layout(r8ui, binding = 0) uniform readonly uimage2D prevState;
+layout(r8ui, binding = 1) uniform writeonly uimage2D nextState;
+layout(r8ui, binding = 2) uniform readonly uimage2D mask;
+uniform int sandColor;
+
+uint hash(uint x) {
+    x += (x << 10u);
+    x ^= (x >>  6u);
+    x += (x <<  3u);
+    x ^= (x >> 11u);
+    x += (x << 15u);
+    return x;
+}
+
+// Overload for 2D coordinates (e.g., gl_FragCoord.xy)
+float random(vec2 v) {
+    uvec2 u = floatBitsToUint(v);
+    uint h = hash(u.x ^ hash(u.y));
+    // Mask to 23 mantissa bits and divide by 2^23 to map to [0.0, 1.0)
+    return float(h & 0x007FFFFFu) / float(0x00800000u);
+}
+
+void main() {
+    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+    if(any(greaterThanEqual(pos,imageSize(prevState)))){
+        return;
+    }
+
+    ivec2 dimensions = imageSize(prevState);
+    int WINDOW_WIDTH = dimensions.x;
+    int WINDOW_HEIGHT = dimensions.y;
+
+    //Simulation Logic
+    uint state = imageLoad(prevState,pos).r;
+    uint next;
+    if(state==1u || state==2u){//State is sand
+        if(pos.y==0){ //At the bottom stay there
+            next = state; 
+        }else if(imageLoad(prevState,ivec2(pos.x,pos.y-1)).r==0u){ //Air below move in
+            next = 0u;
+        }else{
+            int dir1 = random(pos)>0.5?1:-1;
+            int dir2 = -dir1;
+            if(pos.x+dir1>=0 && pos.x+dir1<WINDOW_WIDTH && imageLoad(prevState,ivec2(pos.x+dir1,pos.y-1)).r==0u){//Air on bottom Right move in
+                next = 0u;
+            }else if(pos.x+dir2>=0 && pos.x+dir2<WINDOW_WIDTH && imageLoad(prevState,ivec2(pos.x+dir2,pos.y-1)).r==0u){//Air on bottom left move in
+                next = 0u;
+            }else{
+                next = state;
+            }
+        }
+    }else{//State is air
+        if(pos.y==WINDOW_HEIGHT-1){//Top of the screen stay as air
+            next = 0u;
+        }else if(imageLoad(prevState,ivec2(pos.x,pos.y+1)).r==1u || imageLoad(prevState,ivec2(pos.x,pos.y+1)).r==2u){//Sand above, it moves in
+            next = imageLoad(prevState, ivec2(pos.x, pos.y+1)).r;
+        }else{
+            int dir1 = random(pos)>0.5?1:-1;
+            int dir2 = -dir1;
+            if(pos.x+dir1>=0 && pos.x+dir1<WINDOW_WIDTH && (imageLoad(prevState,ivec2(pos.x+dir1,pos.y+1)).r==1u || imageLoad(prevState,ivec2(pos.x+dir1,pos.y+1)).r==2u)){//Sand on top right moves in
+                next = imageLoad(prevState, ivec2(pos.x+dir1, pos.y+1)).r;
+            }else if(pos.x+dir2>=0 && pos.x+dir2<WINDOW_WIDTH && (imageLoad(prevState,ivec2(pos.x+dir2,pos.y+1)).r==1u || imageLoad(prevState,ivec2(pos.x+dir2,pos.y+1)).r==2u)){//Sand on top left moves in
+                next = imageLoad(prevState, ivec2(pos.x+dir2, pos.y+1)).r;
+            }else{
+                next = 0u;
+            }
+        }
+    }
+    if(imageLoad(mask,pos).r==1u) next = sandColor==0?1u:2u;
+    if(imageLoad(mask,pos).r==2u) next = 0u;
+    imageStore(nextState,pos,uvec4(next,0,0,0));
+}

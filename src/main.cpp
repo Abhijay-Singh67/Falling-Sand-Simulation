@@ -23,6 +23,7 @@ QualityPreset preset = QualityPreset::HD;
 
 int WINDOW_HEIGHT = Resolution[preset].first;
 int WINDOW_WIDTH = Resolution[preset].second;
+float SAND_COLOR_CHANGE_DURATION = 1.0f; //in seconds
 
 bool takeScreenshot = false;
 bool pKeyWasPressed = false;
@@ -104,7 +105,7 @@ int main() {
         std::cout << "Failed to initialize GLFW" << std::endl;
         return -1;
     }
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
@@ -140,11 +141,11 @@ int main() {
     std::vector<unsigned int> state(WINDOW_WIDTH*WINDOW_HEIGHT,0);
     //Initialize the mask array
     std::vector<unsigned int> mask(WINDOW_HEIGHT*WINDOW_WIDTH,0);
-    // for(int h=599; h>499; h--){
-    //     for(int w=0; w<WINDOW_WIDTH; w++){
-    //         state[WINDOW_WIDTH*h+w]=1;
-    //     }
-    // }
+    for(int h=599; h>499; h--){
+        for(int w=0; w<WINDOW_WIDTH; w++){
+            state[WINDOW_WIDTH*h+w]=1;
+        }
+    }
 
     unsigned int vao, vbo, ibo;
     glGenVertexArrays(1, &vao);
@@ -188,10 +189,14 @@ int main() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
-
-    //Create the FBO
-    unsigned int fbo;
-    glGenFramebuffers(1, &fbo);
+    //Using Compute Shaders now
+    std::vector<unsigned int> claim(WINDOW_WIDTH*WINDOW_HEIGHT,0);
+    unsigned int ssbo;
+    glGenBuffers(1, &ssbo);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, ssbo);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, claim.size()*sizeof(unsigned int),claim.data(),GL_DYNAMIC_COPY);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, ssbo);
+    Shader compute = Shader::Compute("src\\shader.comp");
 
     Shader shader("src/shader.vs", "src/shader.fs", false);
     Shader simulationShader("src/simulation.vs","src/simulation.fs",false);
@@ -217,28 +222,19 @@ int main() {
         glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
         //Make render calls
         glBindVertexArray(vao);
-
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glViewport(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT);
-        glDisable(GL_BLEND);
-        glDisable(GL_DEPTH_TEST);
-        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex[currTex],0);
-        simulationShader.use();
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D,tex[1-currTex]);
-        glActiveTexture(GL_TEXTURE1);
+        
+        //Dispatch the compute Shader
+        compute.use();
+        glBindImageTexture(0,tex[1-currTex],0,GL_FALSE,0,GL_READ_ONLY,GL_R8UI);
+        glBindImageTexture(1,tex[currTex],0,GL_FALSE,0,GL_WRITE_ONLY,GL_R8UI);
         glBindTexture(GL_TEXTURE_2D,msk);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, GL_RED_INTEGER, GL_UNSIGNED_INT, mask.data());
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,WINDOW_WIDTH,WINDOW_HEIGHT,GL_RED_INTEGER,GL_UNSIGNED_INT,mask.data());
+        glBindImageTexture(2,msk,0,GL_FALSE,0,GL_READ_ONLY,GL_R8UI);
         std::fill(mask.begin(),mask.end(),0);
-        simulationShader.setInt("prevState",0);
-        simulationShader.setInt("stateMask",1);
-        simulationShader.setFloat("WINDOW_WIDTH",WINDOW_WIDTH);
-        simulationShader.setFloat("WINDOW_HEIGHT",WINDOW_HEIGHT);
-        if(glfwGetTime()-resetTime>1){currentSandColor = 1 - currentSandColor;resetTime=glfwGetTime();}
-        simulationShader.setInt("sandColor",currentSandColor);
-        glDrawElements(GL_TRIANGLES,indices.size(),GL_UNSIGNED_INT,(void*)0);
-        glBindFramebuffer(GL_FRAMEBUFFER,0);
+        if(glfwGetTime()-resetTime>SAND_COLOR_CHANGE_DURATION){currentSandColor=1-currentSandColor;resetTime=glfwGetTime();}
+        compute.setInt("sandColor",currentSandColor);
+        compute.dispatch((WINDOW_WIDTH+15)/16,(WINDOW_HEIGHT+15)/16,1);
+        glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT |GL_TEXTURE_FETCH_BARRIER_BIT);
 
         shader.use();
         shader.setInt("state",0);
