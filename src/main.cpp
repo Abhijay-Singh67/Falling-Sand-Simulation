@@ -30,7 +30,7 @@ bool pKeyWasPressed = false;
 bool wireframe = false;
 bool zKeyWasPressed = false;
 
-float BRUSH_RADIUS = 50.0f*(WINDOW_WIDTH/800);
+float BRUSH_RADIUS = 30.0f*(WINDOW_WIDTH/800);
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void processInput(GLFWwindow* window, std::vector<unsigned int>& mask);
@@ -141,11 +141,11 @@ int main() {
     std::vector<unsigned int> state(WINDOW_WIDTH*WINDOW_HEIGHT,0);
     //Initialize the mask array
     std::vector<unsigned int> mask(WINDOW_HEIGHT*WINDOW_WIDTH,0);
-    for(int h=599; h>499; h--){
-        for(int w=0; w<WINDOW_WIDTH; w++){
-            state[WINDOW_WIDTH*h+w]=1;
-        }
-    }
+    // for(int h=599; h>499; h--){
+    //     for(int w=0; w<WINDOW_WIDTH; w++){
+    //         state[WINDOW_WIDTH*h+w]=1;
+    //     }
+    // }
 
     unsigned int vao, vbo, ibo;
     glGenVertexArrays(1, &vao);
@@ -196,7 +196,8 @@ int main() {
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, ssbo);
     glBufferData(GL_SHADER_STORAGE_BUFFER, claim.size()*sizeof(unsigned int),claim.data(),GL_DYNAMIC_COPY);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, ssbo);
-    Shader compute = Shader::Compute("src\\shader.comp");
+    Shader computeSand = Shader::Compute("src\\shader.comp");
+    Shader computeTex = Shader::Compute("src\\shader1.comp");
 
     Shader shader("src/shader.vs", "src/shader.fs", false);
     Shader simulationShader("src/simulation.vs","src/simulation.fs",false);
@@ -224,17 +225,22 @@ int main() {
         glBindVertexArray(vao);
         
         //Dispatch the compute Shader
-        compute.use();
+        computeSand.use();
         glBindImageTexture(0,tex[1-currTex],0,GL_FALSE,0,GL_READ_ONLY,GL_R8UI);
-        glBindImageTexture(1,tex[currTex],0,GL_FALSE,0,GL_WRITE_ONLY,GL_R8UI);
+        computeSand.dispatch((WINDOW_WIDTH+15)/16,(WINDOW_HEIGHT+15)/16,1);
+        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+        computeTex.use();
+        glBindImageTexture(0,tex[currTex],0,GL_FALSE,0,GL_WRITE_ONLY,GL_R8UI);
         glBindTexture(GL_TEXTURE_2D,msk);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,WINDOW_WIDTH,WINDOW_HEIGHT,GL_RED_INTEGER,GL_UNSIGNED_INT,mask.data());
-        glBindImageTexture(2,msk,0,GL_FALSE,0,GL_READ_ONLY,GL_R8UI);
+        glBindImageTexture(1,msk,0,GL_FALSE,0,GL_READ_ONLY,GL_R8UI);
         std::fill(mask.begin(),mask.end(),0);
         if(glfwGetTime()-resetTime>SAND_COLOR_CHANGE_DURATION){currentSandColor=1-currentSandColor;resetTime=glfwGetTime();}
-        compute.setInt("sandColor",currentSandColor);
-        compute.dispatch((WINDOW_WIDTH+15)/16,(WINDOW_HEIGHT+15)/16,1);
+        computeTex.setInt("sandColor",currentSandColor);
+        computeTex.dispatch((WINDOW_WIDTH+15)/16,(WINDOW_HEIGHT+15)/16,1);
         glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT |GL_TEXTURE_FETCH_BARRIER_BIT);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER,ssbo);
+        glClearBufferData(GL_SHADER_STORAGE_BUFFER,GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,(void*)0);
 
         shader.use();
         shader.setInt("state",0);
